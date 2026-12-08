@@ -1,0 +1,48 @@
+# Advisora Connect — Coolify-ready compose stack.
+# Services: web (Next.js, public, port 3000) -> api (FastAPI, internal) -> db (Postgres).
+# The browser only ever talks to the web service: Next.js rewrites proxy /api/* to the api service.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: advisora
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: advisora
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U advisora -d advisora"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgresql+psycopg://advisora:${POSTGRES_PASSWORD:-change-me}@db:5432/advisora
+      SECRET_KEY: ${SECRET_KEY:-dev-change-me-in-production}
+      # Set ENVIRONMENT=production on Coolify so magic links are only emailed, never returned in API responses.
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-no-reply@advisoraconnect.com}
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8000"
+
+  web:
+    build: ./web
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
